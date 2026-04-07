@@ -1,0 +1,45 @@
+{
+  "name": "prettier-plugin-tv-groups",
+  "version": "0.0.1",
+  "author": "Ivan Khludov <ivan.khludov.dev@gmail.com>",
+  "license": "MIT",
+  "description": "Prettier plugin: group tailwind-variants tv() base classes by modifier buckets",
+  "keywords": [
+    "prettier",
+    "prettier-plugin",
+    "tailwind",
+    "tailwind-variants"
+  ],
+  "type": "module",
+  "main": "./src/index.js",
+  "scripts": {
+    "lint": "eslint .",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./attach-to-tailwind": "./src/attach-to-tailwind.js"
+  },
+  "files": [
+    "src",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "prettier": "3.8.1",
+    "prettier-plugin-tailwindcss": "0.7.2"
+  },
+  "peerDependenciesMeta": {
+    "prettier-plugin-tailwindcss": {
+      "optional": true
+    }
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "eslint": "9.39.4",
+    "eslint-plugin-prettier": "5.5.5",
+    "prettier": "3.8.1"
+  }
+}
