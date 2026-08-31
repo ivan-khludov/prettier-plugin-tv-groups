@@ -83,6 +83,8 @@ Example:
 
 [`prettier-plugin-tailwindcss`](https://github.com/tailwindlabs/prettier-plugin-tailwindcss) is expected to be the **last** plugin in `plugins`. If you list `prettier-plugin-tv-groups` as a separate entry, Prettier may end up never running this plugin’s parsers, or you break Tailwind’s “last plugin” rule — so the supported approach is to **attach** tv-groups **onto** the Tailwind plugin.
 
+`attachTvGroupsToTailwind` **groups `base` first**, then lets Tailwind sort classes **inside each group**. The other way around is not idempotent: leftover array boundaries decide first-seen order, and the next format pass re-sorts the merged bucket.
+
 Use a **JavaScript config** (for example `prettier.config.mjs`) and import `attachTvGroupsToTailwind` from the subpath `prettier-plugin-tv-groups/attach-to-tailwind`. Pass the **namespace import** of Tailwind’s plugin (`import * as tailwindPlugin from "prettier-plugin-tailwindcss"`), not a default export.
 
 ```js

@@ -133,3 +133,34 @@ const b = createVariants({ base: 'block hover:underline', variants: {} });
     /createVariants\([\s\S]*base:\s*\[\s*"block",\s*"hover:underline"\s*\]/,
   );
 });
+
+test("attach-to-tailwind is idempotent when classes of one group were split", async () => {
+  const { attachTvGroupsToTailwind } = await import(
+    "../src/attach-to-tailwind.js"
+  );
+  const tailwindPlugin = await import("prettier-plugin-tailwindcss");
+  const attached = attachTvGroupsToTailwind(tailwindPlugin);
+
+  const input = `const x = tv({
+  base: [
+    "flex items-center [&>svg]:size-4 [&>kbd]:rounded",
+    "group-data-[disabled=true]/input-group:opacity-50",
+  ],
+});
+`;
+
+  const formatOnce = async (code) => {
+    return prettier.format(code, {
+      parser: "typescript",
+      filepath: "fixture.tsx",
+      plugins: [attached],
+      tailwindFunctions: ["tv"],
+    });
+  };
+
+  const once = norm(await formatOnce(input));
+  const twice = norm(await formatOnce(once));
+
+  assert.equal(once, twice);
+  assert.match(once, /group-data-\[disabled=true\]\/input-group:opacity-50/);
+});

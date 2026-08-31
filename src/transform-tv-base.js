@@ -126,7 +126,7 @@ function isObjectProperty(prop) {
 }
 
 function findBaseProperty(objectExpr) {
-  if (objectExpr.type !== "ObjectExpression") {
+  if (!objectExpr || objectExpr.type !== "ObjectExpression") {
     return null;
   }
 
@@ -171,12 +171,37 @@ function regroupBaseParts(parts) {
 }
 
 /**
+ * @param {any} node
+ * @returns {{ start: number, end: number } | null}
+ */
+function nodeSpan(node) {
+  if (!node || typeof node !== "object") {
+    return null;
+  }
+
+  if (typeof node.start === "number" && typeof node.end === "number") {
+    return { start: node.start, end: node.end };
+  }
+
+  if (
+    Array.isArray(node.range) &&
+    typeof node.range[0] === "number" &&
+    typeof node.range[1] === "number"
+  ) {
+    return { start: node.range[0], end: node.range[1] };
+  }
+
+  return null;
+}
+
+/**
  * @param {any} call
  * @param {Set<string>} functionNames
+ * @returns {{ baseProp: any, grouped: string[] } | null}
  */
-function tryTransformTvCall(call, functionNames) {
+function getTvBaseRegroup(call, functionNames) {
   if (call.type !== "CallExpression") {
-    return;
+    return null;
   }
 
   const { callee, arguments: args } = call;
@@ -186,30 +211,29 @@ function tryTransformTvCall(call, functionNames) {
     callee.type !== "Identifier" ||
     !functionNames.has(callee.name)
   ) {
-    return;
+    return null;
   }
 
   if (!args.length) {
-    return;
+    return null;
   }
 
-  const arg0 = args[0];
-  const baseProp = findBaseProperty(arg0);
+  const baseProp = findBaseProperty(args[0]);
 
   if (!baseProp) {
-    return;
+    return null;
   }
 
   const extracted = extractStringPartsFromBaseValue(baseProp.value);
 
   if (!extracted) {
-    return;
+    return null;
   }
 
   const grouped = regroupBaseParts(extracted.parts);
 
   if (!grouped.length) {
-    return;
+    return null;
   }
 
   if (baseProp.value.type === "ArrayExpression") {
@@ -228,13 +252,80 @@ function tryTransformTvCall(call, functionNames) {
     }
 
     if (ok && JSON.stringify(cur) === JSON.stringify(grouped)) {
-      return;
+      return null;
     }
   }
 
-  baseProp.value = {
+  return { baseProp, grouped };
+}
+
+/**
+ * Source spans of `tv().base` values that need regrouping. Used to rewrite
+ * text *before* prettier-plugin-tailwindcss sorts classes.
+ *
+ * @param {any} ast
+ * @param {any} [options]
+ * @returns {{ start: number, end: number, grouped: string[] }[]}
+ */
+export function collectTvBaseReplacements(ast, options) {
+  const root = ast?.type === "File" ? ast.program : ast;
+
+  if (!root || root.type !== "Program") {
+    return [];
+  }
+
+  const functionNames = getCalleeNamesSet(options ?? {});
+
+  if (functionNames.size === 0) {
+    return [];
+  }
+
+  /** @type {{ start: number, end: number, grouped: string[] }[]} */
+  const replacements = [];
+
+  walkNode(root, (node) => {
+    if (node.type !== "CallExpression") {
+      return;
+    }
+
+    const regroup = getTvBaseRegroup(node, functionNames);
+
+    if (!regroup) {
+      return;
+    }
+
+    const span = nodeSpan(regroup.baseProp.value);
+
+    if (!span) {
+      return;
+    }
+
+    replacements.push({ ...span, grouped: regroup.grouped });
+  });
+
+  return replacements;
+}
+
+/**
+ * @param {any} call
+ * @param {Set<string>} functionNames
+ */
+function tryTransformTvCall(call, functionNames) {
+  const regroup = getTvBaseRegroup(call, functionNames);
+
+  if (!regroup) {
+    return false;
+  }
+
+  const previous = regroup.baseProp.value;
+
+  regroup.baseProp.value = {
     type: "ArrayExpression",
-    elements: grouped.map((s) => {
+    loc: previous.loc,
+    start: previous.start,
+    end: previous.end,
+    range: previous.range,
+    elements: regroup.grouped.map((s) => {
       const raw = JSON.stringify(s);
 
       return {
@@ -244,6 +335,8 @@ function tryTransformTvCall(call, functionNames) {
       };
     }),
   };
+
+  return true;
 }
 
 /**
@@ -256,18 +349,22 @@ export function transformTvBaseInEstree(ast, options) {
   const root = ast?.type === "File" ? ast.program : ast;
 
   if (!root || root.type !== "Program") {
-    return;
+    return false;
   }
 
   const functionNames = getCalleeNamesSet(options ?? {});
 
   if (functionNames.size === 0) {
-    return;
+    return false;
   }
+
+  let hasChanged = false;
 
   walkNode(root, (node) => {
     if (node.type === "CallExpression") {
-      tryTransformTvCall(node, functionNames);
+      hasChanged = tryTransformTvCall(node, functionNames) || hasChanged;
     }
   });
+
+  return hasChanged;
 }
